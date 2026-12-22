@@ -7,7 +7,7 @@
     "stealth": "-sS -T1 -f",
     "vulnerability": "-sV --script vuln"
   },
-  "cve_database": "https://cve.circl.lu/api/cve/",
+  "cve_database": "https://vulnerability.circl.lu/api/vulnerability/search/",
   "email_notifications": {
     "enabled": false,
     "smtp_server": "smtp.bank.example",

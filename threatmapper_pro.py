@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ThreatMapper Pro 1.0.0, by Ali AlEnezi
+ThreatMapper Pro 1.0.1, by Ali AlEnezi
 
 Runs nmap on the networks it is given, puts the hosts in order of risk and
 writes a report that says where the points of each host came from.
@@ -11,6 +11,8 @@ import subprocess
 import json
 import csv
 import html
+import os
+import re
 import xml.etree.ElementTree as ET
 import argparse
 import sys
@@ -18,7 +20,8 @@ import requests
 import socket
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import unquote
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import smtplib
 from email.mime.text import MIMEText
@@ -71,21 +74,97 @@ footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line);
 """
 
 
+# the CVE site, and the address of its former software that older configuration files still hold
+CVE_SITE = "https://vulnerability.circl.lu/api/vulnerability/search/"
+OLD_CVE_SITE = "https://cve.circl.lu/api/cve/"
+
+# the environment variable the password of the mail account may be in, so that no file holds it
+MAIL_PASSWORD = "THREATMAPPER_MAIL_PASSWORD"
+
+# nmap has names of its own for three of the services that give points
+NMAP_NAMES = {"login": "rlogin", "shell": "rsh", "ms-wbt-server": "rdp"}
+
+
 def esc(value) -> str:
     """What a host answers is only ever printed as text"""
     return html.escape(str("" if value is None else value), quote=True)
+
+
+def says_vulnerable(output: str) -> bool:
+    """True when a script of nmap reports a flaw. NOT VULNERABLE is a clean result"""
+    clean = r"\b(?:NOT|ISN'T)\s+(?:(?:APPEAR|SEEM)\s+(?:TO\s+BE\s+)?)?VULNERABLE"
+    return "VULNERABLE" in re.sub(clean, "", output.upper())
+
+
+def order(version: str) -> List[int]:
+    """9.6p1 as [9, 6, 1] and 2.4.0 as [2, 4], so that 9.10 comes after 9.9. A * stands for any number"""
+    numbers = [int(n) for n in re.findall(r"\d+", version.replace("*", "999999999"))]
+    while numbers and numbers[-1] == 0:
+        numbers.pop()
+    return numbers
+
+
+def status_of(version: str, product: Dict) -> str:
+    """What a CVE record says of one version: affected, unaffected or unknown. The steps are those of the CVE format"""
+    ours = order(version)
+    for entry in product.get("versions", []):
+        if entry.get("versionType") == "git":
+            continue
+        start = entry.get("version", "")
+        if entry.get("lessThan"):
+            inside = order(start) <= ours < order(entry["lessThan"])
+        elif entry.get("lessThanOrEqual"):
+            inside = order(start) <= ours <= order(entry["lessThanOrEqual"])
+        else:
+            # one version, and not a sentence such as "before 9.8"
+            inside = bool(re.fullmatch(r"v?\d[\w.+-]*", start)) and order(start) == ours
+        if inside:
+            status = entry.get("status", "unknown")
+            for change in sorted(entry.get("changes", []), key=lambda c: order(c["at"])):
+                if order(change["at"]) <= ours:
+                    status = change["status"]
+            return status
+    return product.get("defaultStatus", "unknown")
+
+
+def same_product(name: str, product: Dict) -> bool:
+    """nmap's http_server and the Apache HTTP Server of a CVE record are one product"""
+    ours, theirs = (re.sub(r"[\W_]", "", n.lower()) for n in (name, product.get("product") or product.get("packageName") or ""))
+    return theirs not in ("", "na") and (ours in theirs or theirs in ours)
+
+
+def records_in(answer) -> Dict[str, Dict]:
+    """The CVE records in an answer of the site, by number, wherever in it they are"""
+    if isinstance(answer, dict) and "cveMetadata" in answer:
+        return {answer["cveMetadata"].get("cveId", ""): answer}
+    found = {}
+    for part in answer.values() if isinstance(answer, dict) else answer if isinstance(answer, list) else []:
+        found.update(records_in(part))
+    return found
+
+
+def cvss_of(record: Dict) -> Optional[float]:
+    """The CVSS base score of a CVE record, from its author first and then from those who added to it"""
+    parts = record.get("containers", {})
+    for part in [parts.get("cna", {})] + parts.get("adp", []):
+        for metric in part.get("metrics", []):
+            for name in ("cvssV4_0", "cvssV3_1", "cvssV3_0", "cvssV2_0"):
+                if name in metric:
+                    return metric[name].get("baseScore")
+    return None
 
 
 class ThreatMapper:
     """nmap on a set of targets, points for each host, and the report"""
 
     def __init__(self, config_file: str = "threatmapper_config.json"):
-        self.version = "1.0.0"
+        self.version = "1.0.1"
         self.config_file = config_file
         self.config = self.load_config()
         self.scan_results = {}
         self.vulnerabilities = {}
         self.threat_intel = {}
+        self.cve_records = {}
         self.reports_dir = Path("reports")
         self.reports_dir.mkdir(exist_ok=True)
 
@@ -100,7 +179,7 @@ class ThreatMapper:
                 "stealth": "-sS -T1 -f",
                 "vulnerability": "-sV --script vuln"
             },
-            "cve_database": "https://cve.circl.lu/api/cve/",
+            "cve_database": CVE_SITE,
             "email_notifications": {
                 "enabled": False,
                 "smtp_server": "",
@@ -124,6 +203,8 @@ class ThreatMapper:
             for key, value in default_config.items():
                 if key not in config:
                     config[key] = value
+            if config["cve_database"] == OLD_CVE_SITE:
+                config["cve_database"] = CVE_SITE
         except FileNotFoundError:
             config = default_config
             self.save_config(config)
@@ -268,6 +349,7 @@ class ThreatMapper:
             "state": "",
             "service": "",
             "version": "",
+            "cpe": "",
             "scripts": {}
         }
 
@@ -282,6 +364,8 @@ class ThreatMapper:
         if service is not None:
             port_data["service"] = service.get('name', '')
             port_data["version"] = service.get('version', '')
+            # the name of the product in the CPE dictionary, which leaves out the operating system
+            port_data["cpe"] = next((c.text for c in service.findall('cpe') if (c.text or "").startswith("cpe:/a:")), "")
 
         # Parse scripts
         for script in port_element.findall('script'):
@@ -312,24 +396,46 @@ class ThreatMapper:
 
         return os_data
 
-    def query_cve_database(self, service: str, version: str) -> List[Dict]:
-        """Ask the CVE site about one service and its version"""
-        if not service or not version:
+    def query_cve_database(self, cpe: str) -> List[Dict]:
+        """The CVE records that name this version as affected, the highest score first.
+        cpe is what nmap says of the service, such as cpe:/a:openbsd:openssh:9.6p1"""
+        vendor, product, version = (cpe.split(":")[2:5] + ["", "", ""])[:3]
+        if not version:
             return []
 
+        # the site is asked once for each product, not once for each host
+        if (vendor, product) not in self.cve_records:
+            self.cve_records[vendor, product] = self.fetch_cve_records(vendor, product)
+
+        found = []
+        for number, record in self.cve_records[vendor, product].items():
+            cna = record.get("containers", {}).get("cna", {})
+            if any(same_product(product, p) and status_of(unquote(version), p) == "affected" for p in cna.get("affected", [])):
+                texts = [d.get("value", "") for d in cna.get("descriptions", []) if d.get("lang", "").startswith("en")]
+                found.append({"id": number, "summary": "".join(texts[:1]), "cvss": cvss_of(record)})
+        return sorted(found, key=lambda c: c["cvss"] or 0, reverse=True)
+
+    def fetch_cve_records(self, vendor: str, product: str) -> Dict[str, Dict]:
+        """The CVE records the site keeps for one product. It is given the two names and nothing else"""
+        records = {}
         try:
-            # Build search query
-            search_term = f"{service} {version}".replace(' ', '%20')
-            url = f"{self.config['cve_database']}/search/{search_term}"
-
-            response = requests.get(url, timeout=10)
-            if response.status_code == 200:
-                cve_data = response.json()
-                return cve_data.get('results', [])
+            for page in range(1, 6):
+                # the site asks programs to say who they are
+                response = requests.get(f"{self.config['cve_database'].rstrip('/')}/{vendor}/{product}",
+                                        params={"page": page, "per_page": 100},
+                                        headers={"User-Agent": f"ThreatMapper/{self.version} (+https://github.com/SiteQ8/ThreatMapper)"},
+                                        timeout=30)
+                if response.status_code != 200:
+                    print(f"[!] The CVE site answered with status {response.status_code} about {product}")
+                    break
+                new = {number: r for number, r in records_in(response.json()).items() if number not in records}
+                if not new:
+                    break
+                records.update(new)
         except Exception as e:
-            print(f"[!] The CVE site did not answer: {e}")
+            print(f"[!] The CVE site did not answer about {product}: {e}")
 
-        return []
+        return records
 
     def calculate_risk_score(self, host_data: Dict) -> Tuple[float, str]:
         """Calculate risk score for a host"""
@@ -349,18 +455,19 @@ class ThreatMapper:
         # Check for high-risk services
         high_risk_services = ["ftp", "telnet", "rlogin", "rsh", "vnc", "rdp"]
         for port_data in host_data["ports"].values():
-            if port_data["service"].lower() in high_risk_services:
+            service = port_data["service"].lower()
+            service = NMAP_NAMES.get(service, service)
+            if port_data["state"] == "open" and service in high_risk_services:
                 base_score += 3.0
-                risk_factors.append(f"{port_data['service']} on port {port_data['port']}")
+                risk_factors.append(f"{service} on port {port_data['port']}")
 
-        # Check for vulnerabilities in script results
-        vuln_scripts = ["vuln", "exploit", "dos"]
-        for port_data in host_data["ports"].values():
-            for script_name, script_output in port_data["scripts"].items():
-                if any(vs in script_name.lower() for vs in vuln_scripts):
-                    if "VULNERABLE" in script_output.upper():
-                        base_score += 5.0
-                        risk_factors.append(f"{script_name} on port {port_data['port']}")
+        # Check for vulnerabilities in script results, those of a port and those of the whole host
+        scripts = [(f"{name} on port {p['port']}", output)
+                   for p in host_data["ports"].values() for name, output in p["scripts"].items()]
+        for name, output in scripts + list(host_data.get("scripts", {}).items()):
+            if says_vulnerable(output):
+                base_score += 5.0
+                risk_factors.append(name)
 
         # the report says where the points came from
         host_data["risk_factors"] = risk_factors
@@ -416,11 +523,10 @@ class ThreatMapper:
 
             # Query vulnerabilities for each service
             for port, port_data in host_data["ports"].items():
-                if port_data["state"] == "open" and port_data["service"]:
-                    cve_results = self.query_cve_database(
-                        port_data["service"], port_data["version"])
+                if port_data["state"] == "open" and port_data["cpe"]:
+                    cve_results = self.query_cve_database(port_data["cpe"])
 
-                    for cve in cve_results[:5]:  # Limit to top 5 CVEs
+                    for cve in cve_results[:5]:  # the five with the highest score
                         vuln_data = {
                             "cve_id": cve.get("id", ""),
                             "description": cve.get("summary", ""),
@@ -475,7 +581,8 @@ class ThreatMapper:
                             for number, p in h.get("ports", {}).items() if p.get("state") == "open")
             table = (f"<table><thead><tr><th>Port</th><th>Service</th><th>Version</th></tr></thead><tbody>{ports}</tbody></table>"
                      if ports else '<p class="soft">No open port was found.</p>')
-            flaws = "".join(f'<li><b>{esc(v.get("cve_id", ""))}</b> on port {esc(v.get("port", ""))}, CVSS {esc(v.get("cvss_score", ""))}: '
+            flaws = "".join(f'<li><b>{esc(v.get("cve_id", ""))}</b> on port {esc(v.get("port", ""))}, '
+                            f'{"no CVSS score" if v.get("cvss_score") is None else "CVSS " + esc(v["cvss_score"])}: '
                             f'{esc(str(v.get("description", ""))[:160])}</li>' for v in h.get("vulnerabilities", [])[:10])
             details += (f'<div class="host"><h3>{esc(ip)} <span>{esc(h.get("hostname", ""))}</span></h3>{table}'
                         + (f"<ul>{flaws}</ul>" if flaws else "") + "</div>")
@@ -536,8 +643,8 @@ class ThreatMapper:
             server = smtplib.SMTP(smtp_config["smtp_server"], 
                                  smtp_config["smtp_port"])
             server.starttls()
-            server.login(smtp_config["sender_email"], 
-                        smtp_config["sender_password"])
+            server.login(smtp_config["sender_email"],
+                         os.environ.get(MAIL_PASSWORD) or smtp_config["sender_password"])
 
             server.send_message(msg)
             server.quit()
@@ -621,7 +728,7 @@ Examples:
                        help='Configuration file, written with the defaults when it is not there')
     parser.add_argument('--list-profiles', action='store_true',
                        help='Show the nmap options of each scan type')
-    parser.add_argument('--version', action='version', version='%(prog)s 1.0.0')
+    parser.add_argument('--version', action='version', version='%(prog)s 1.0.1')
 
     args = parser.parse_args()
     if not args.targets and not args.list_profiles:

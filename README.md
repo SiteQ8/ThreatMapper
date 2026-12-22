@@ -20,7 +20,7 @@ The network in the picture is made up. `python demo.py` writes the same report w
 **Use it only on networks you own or have written permission to test.**
 
 - The `comprehensive` and `vulnerability` scans run nmap scripts that can upset weak devices. Keep them away from industrial and medical equipment.
-- For each open service that shows a version, it sends the name and the version to cve.circl.lu. It does not send the addresses of your hosts.
+- For each product whose version nmap recognises, ThreatMapper asks vulnerability.circl.lu for its CVE records. It sends the names of the vendor and the product, and neither the version nor the addresses of your hosts.
 
 ## Run it
 
@@ -61,21 +61,25 @@ You can change the options of each in the configuration file.
 |---|---|
 | More than 5 open ports | 1 |
 | More than 10 open ports | 2 in place of 1 |
-| ftp, telnet, rlogin, rsh, vnc or rdp | 3 for each |
-| A script that looks for flaws and says VULNERABLE | 5 for each |
+| An open ftp, telnet, rlogin, rsh, vnc or rdp | 3 for each |
+| An nmap script that says VULNERABLE | 5 for each |
 
-A host is at medium risk from 4 points, high from 7 and critical from 9. The levels are in the configuration file and the points are in `calculate_risk_score`. They put the hosts in order and have nothing to do with CVSS.
+A host is at medium risk from 4 points, high from 7 and critical from 9. The levels are in the configuration file and the points are in `calculate_risk_score`. They put the hosts in order and have nothing to do with CVSS, and the CVE records in the report add none.
 
 ## Settings
 
-The first run writes `threatmapper_config.json` with the defaults, and [threatmapper_config_example.json](threatmapper_config_example.json) shows all of it: where nmap is, how many targets are scanned at once, the options of each scan type, the levels, and the mail server. The password of the mail account is kept there as plain text, so use an account that does nothing else and let only yourself read the file.
+The first run writes `threatmapper_config.json` with the defaults, and [threatmapper_config_example.json](threatmapper_config_example.json) shows all of it: where nmap is, how many targets are scanned at once, the options of each scan type, the levels, and the mail server. The file is plain text, so leave `sender_password` empty and give the password of the mail account in the environment:
+
+```bash
+read -rs THREATMAPPER_MAIL_PASSWORD && export THREATMAPPER_MAIL_PASSWORD
+sudo --preserve-env=THREATMAPPER_MAIL_PASSWORD \
+  .venv/bin/python threatmapper_pro.py -t 192.168.1.0/24 --notify
+```
 
 ## Limits
 
-- nmap calls RDP `ms-wbt-server`, so an open RDP port gives no points.
-- A script that says NOT VULNERABLE gives its 5 points too, because the word is in it. Read the output of the script in the JSON report.
-- A risky service counts even when nmap lists its port as closed or filtered.
-- The CVE search goes by the name and version of a service. Take what it returns, and an empty answer as well, as a hint.
+- The report shows the CVE records whose range of versions holds the one nmap read, at most five for a port. A record without a range is left out, and so is one that knows the product by another name, so an empty list proves nothing.
+- A distribution can fix a flaw and keep the version number. Check the package on the host before you act on a CVE number.
 - The scan of one target stops after an hour, and nothing of it is kept.
 
 ## Work on it
