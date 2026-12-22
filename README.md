@@ -1,216 +1,130 @@
+<!-- logo -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="about/logo-dark.svg">
+    <img src="about/logo.svg" height="84" alt="ThreatMapper Pro">
+  </picture>
+</p>
+<!-- /logo -->
+
 # ThreatMapper Pro
 
-**Intelligent Network Security Scanner with Threat Intelligence Integration**
+ThreatMapper Pro runs nmap on the networks you give it, puts the hosts in order of risk, and writes a report. Each host gets points for what is open on it, and the report says where its points came from.
 
-ThreatMapper Pro is an advanced nmap automation script that transforms traditional network scanning into intelligent threat analysis. Built for cybersecurity teams who need more than basic port scanning - it provides vulnerability correlation, risk prioritization, and collaborative security workflows.
+![A report of a made-up network, with the hosts in order of risk](media/report.png)
 
-## Why ThreatMapper Pro?
+The network in the picture is made up. `python demo.py` writes the same report without scanning anything.
 
-Traditional nmap tools leave you with raw data. ThreatMapper Pro gives you **actionable intelligence**:
+## Before you run it
 
-- **Intelligent Analysis**: Automatic vulnerability correlation with CVE databases
-- **Risk Prioritization**: Smart risk scoring based on threat landscape
-- **Executive Reporting**: Professional reports in JSON, CSV, and HTML formats
-- **Team Collaboration**: Email notifications and shared reporting
-- **Performance**: Multi-threaded scanning for enterprise networks
-- **Banking-Grade Security**: Built with enterprise security requirements in mind
+**Use it only on networks you own or have written permission to test.**
 
-## Installation
+- The `comprehensive` and `vulnerability` scans run nmap scripts that can upset weak devices. Keep them away from industrial and medical equipment.
+- For each open service that shows a version, it sends the name and the version to cve.circl.lu. It does not send the addresses of your hosts.
 
-```bash
-# Clone the repository
-git clone https://github.com/SiteQ8/ThreatMapper.git
-cd ThreatMapper
+## Run it
 
-# Install dependencies
-pip3 install -r requirements.txt
+It needs Python 3.8 or later and [nmap](https://nmap.org/download.html).
 
-# Make executable
-chmod +x threatmapper_pro.py
-```
-
-## Quick Start
-
-### Basic Network Scan
-```bash
-# Quick scan of internal network
-./threatmapper_pro.py -t 192.168.1.0/24
-
-# Comprehensive scan with HTML report
-./threatmapper_pro.py -t example.com --scan-type comprehensive --format html
-
-# Multi-target scan with notifications
-./threatmapper_pro.py -t 10.0.0.1 10.0.0.2 10.0.0.3 --notify
-```
-
-### Available Scan Types
-- **quick**: Fast SYN scan of common ports
-- **comprehensive**: Full port range with service/OS detection  
-- **stealth**: Low-intensity scan to avoid detection
-- **vulnerability**: Focused vulnerability assessment
-
-## Key Features
-
-### Intelligent Scanning
-- Multi-threaded execution for faster results
-- Configurable scan profiles for different use cases
-- Automatic service version detection and OS fingerprinting
-
-### Threat Intelligence Integration
-- Real-time CVE database correlation
-- Risk scoring based on vulnerability severity
-- Threat campaign attribution and tracking
-
-### Advanced Reporting
-- **Executive Dashboards**: High-level security metrics
-- **Technical Reports**: Detailed vulnerability analysis
-- **Compliance Ready**: Structured data for audit requirements
-
-### Team Collaboration
-- Email notifications for critical findings
-- Shared configuration management
-- Audit logging for security operations
-
-## Configuration
-
-ThreatMapper Pro uses a JSON configuration file (`threatmapper_config.json`) that's automatically created on first run:
-
-```json
-{
-  "scan_profiles": {
-    "quick": "-sS -T4 -F",
-    "comprehensive": "-sS -sV -sC -A -T4 -p-",
-    "stealth": "-sS -T1 -f",
-    "vulnerability": "-sV --script vuln"
-  },
-  "threat_intel_apis": {
-    "virustotal_api": "your-api-key",
-    "shodan_api": "your-api-key"
-  },
-  "email_notifications": {
-    "enabled": true,
-    "smtp_server": "smtp.company.com",
-    "recipients": ["security-team@company.com"]
-  }
-}
-```
-
-## Sample Output
-
-### JSON Report Structure
-```json
-{
-  "hosts": {
-    "192.168.1.100": {
-      "hostname": "web-server.local",
-      "status": "up",
-      "risk_level": "HIGH",
-      "risk_score": 8.5,
-      "vulnerabilities": [
-        {
-          "cve_id": "CVE-2023-44487",
-          "cvss_score": 9.8,
-          "description": "HTTP/2 Rapid Reset Attack",
-          "port": "80",
-          "service": "http"
-        }
-      ]
-    }
-  }
-}
-```
-
-### Executive Summary (HTML)
-- Total Hosts Scanned: 50
-- Hosts Online: 45
-- Critical Risk Hosts: 3
-- High Risk Hosts: 7
-- Total Vulnerabilities Found: 23
-
-## Use Cases
-
-### Banking & Financial Services
-- **Regulatory Compliance**: PCI DSS, SOX compliance scanning
-- **Risk Assessment**: Quantified risk scoring for audit reports
-- **Threat Monitoring**: Continuous security posture assessment
-
-### Enterprise Networks
-- **Asset Discovery**: Complete network inventory management
-- **Vulnerability Management**: Prioritized patch management workflows
-- **Security Operations**: Integration with SIEM and ticketing systems
-
-### Penetration Testing
-- **Reconnaissance**: Enhanced target profiling with threat intelligence
-- **Vulnerability Assessment**: Comprehensive security gap analysis
-- **Reporting**: Professional client-ready security reports
-
-## Advanced Features
-
-### Risk Scoring Algorithm
-ThreatMapper Pro uses a sophisticated risk scoring system:
-- **Port Analysis**: Open ports and service exposure
-- **Vulnerability Correlation**: CVE severity and exploitability
-- **Threat Intelligence**: Active campaign and exploitation data
-- **Business Context**: Asset criticality and network position
-
-### Multi-Format Reporting
-- **JSON**: Machine-readable for automation and integration
-- **CSV**: Spreadsheet-compatible for analysis and tracking  
-- **HTML**: Executive-friendly dashboards and visualizations
-
-## Command Line Reference
-
-```bash
-# Basic usage
-./threatmapper_pro.py -t <targets> [options]
-
-# Options
--t, --targets          Target IPs, hostnames, or CIDR ranges
---scan-type           Scan profile: quick|comprehensive|stealth|vulnerability
---format              Report format: json|csv|html
---notify              Send email notification
---config              Custom configuration file
---list-profiles       Show available scan profiles
-```
-
-## Contributing
-
-We welcome contributions from the cybersecurity community! 
-
-### Development Setup
 ```bash
 git clone https://github.com/SiteQ8/ThreatMapper.git
 cd ThreatMapper
-pip3 install -r requirements-dev.txt
+./install.sh
+sudo .venv/bin/python threatmapper_pro.py -t 192.168.1.0/24 --format html
 ```
 
-### Contribution Areas
-- **Threat Intelligence**: Additional API integrations
-- **Reporting**: New visualization and export formats
-- **Integrations**: SIEM, ticketing, and workflow connectors
-- **Testing**: Security testing and validation frameworks
+Put your own network in place of `192.168.1.0/24`. nmap needs root for the scans that use `-sS`. The report is saved in `reports/`.
+
+| Option | What it is |
+|---|---|
+| `-t` | One or more addresses, host names or ranges, with a space between them |
+| `--scan-type` | `quick`, `comprehensive`, `stealth` or `vulnerability`. Without it, `quick` |
+| `--format` | `json`, `csv` or `html`. Without it, `json` |
+| `--notify` | Sends a mail when the scan is finished |
+| `--config` | Another configuration file |
+| `--list-profiles` | Shows the nmap options of each scan type |
+
+## The scan types
+
+| Type | nmap options | What it is for |
+|---|---|---|
+| `quick` | `-sS -T4 -F` | A first look at the 100 most common ports |
+| `comprehensive` | `-sS -sV -sC -A -T4 -p-` | Every port, with versions, the default scripts and the operating system |
+| `stealth` | `-sS -T1 -f` | A very slow scan with split packets, to see whether your own monitoring notices it |
+| `vulnerability` | `-sV --script vuln` | Versions, and the scripts of nmap that look for known flaws |
+
+You can change the options of each in the configuration file.
+
+## How the points are given
+
+| What nmap finds on a host | Points |
+|---|---|
+| More than 5 open ports | 1 |
+| More than 10 open ports | 2 in place of 1 |
+| ftp, telnet, rlogin, rsh, vnc or rdp | 3 for each |
+| A script that looks for flaws and says VULNERABLE | 5 for each |
+
+A host is at medium risk from 4 points, high from 7 and critical from 9. The levels are in the configuration file and the points are in `calculate_risk_score`. They put the hosts in order and have nothing to do with CVSS.
+
+## Settings
+
+The first run writes `threatmapper_config.json` with the defaults, and [threatmapper_config_example.json](threatmapper_config_example.json) shows all of it: where nmap is, how many targets are scanned at once, the options of each scan type, the levels, and the mail server. The password of the mail account is kept there as plain text, so use an account that does nothing else and let only yourself read the file.
+
+## Limits
+
+- nmap calls RDP `ms-wbt-server`, so an open RDP port gives no points.
+- A script that says NOT VULNERABLE gives its 5 points too, because the word is in it. Read the output of the script in the JSON report.
+- A risky service counts even when nmap lists its port as closed or filtered.
+- The CVE search goes by the name and version of a service. Take what it returns, and an empty answer as well, as a hint.
+- The scan of one target stops after an hour, and nothing of it is kept.
+
+## Work on it
+
+```bash
+.venv/bin/pip install pytest
+.venv/bin/python -m pytest tests
+```
+
+The tests scan nothing. [SECURITY.md](SECURITY.md) says how to report a flaw in the tool, and [CHANGELOG.md](CHANGELOG.md) what each version holds.
+
+<!-- about -->
+## The author and the book
+
+<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
+
+ThreatMapper Pro is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
+
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The points are written in the tool as plain numbers. When a run on a real network leads to a change in them, the book’s example of setting priorities changes too. It adds:
+
+- An inventory of the hosts and services on the network, the step that comes before any risk assessment (chapter 5, Principles of Security Engineering and Risk)
+- Four scans for readers to run on their own network, to learn which of them their monitoring notices (chapter 8, Network and Cloud Security, Residency and Sovereignty)
+- Hosts ranked by points that anyone can add up, so the reader sees why one comes before another (chapter 20, Offensive Security and Assurance)
+
+<br clear="both">
+
+<div dir="rtl">
+
+## عن الأداة والكتاب
+
+<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
+
+أداة بلغة بايثون تشغل nmap على شبكتك ثم ترتب أجهزتها بحسب خطرها، وتكتب أمام كل جهاز من أين جاءت نقاطه.
+
+أعدها [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
+
+تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
+
+نقاط الخطر مكتوبة في الأداة بأرقامها، وحين تتغير بعد تجربة على شبكة حقيقية يتغير معها مثال الأولويات في فصل الأنظمة.
+
+- جرد ما على الشبكة من أجهزة وخدمات، وهو الخطوة التي تسبق أي تقييم للمخاطر (الفصل 3، إدارة المخاطر)
+- أربعة أوامر فحص يجربها القارئ على شبكته، ليعرف أيها يرصده نظام المراقبة عنده (الفصل 7، أمن الشبكات)
+- ترتيب الأجهزة بنقاط معلنة، فيرى القارئ لماذا سبق جهاز غيره (الفصل 8، أمن الأنظمة ونقاط النهاية)
+
+<br clear="both">
+
+</div>
+<!-- /about -->
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file for details.
-
-## Legal Notice
-
-This tool is for authorized security testing only. Users are responsible for compliance with applicable laws and regulations. Always obtain proper authorization before scanning networks you don't own.
-
-## Support
-
-- **Documentation**: [Wiki](https://github.com/SiteQ8/ThreatMapper/wiki)
-- **Issues**: [GitHub Issues](https://github.com/SiteQ8/ThreatMapper/issues)
-- **Community**: [Discussions](https://github.com/SiteQ8/ThreatMapper/discussions)
-
-## Credits
-
-Built by cybersecurity professionals for the cybersecurity community. Special thanks to:
-- The nmap development team for the foundational scanning engine
-- CVE/MITRE for vulnerability intelligence
-- The open source security community
-
----
-
-**ThreatMapper Pro v1.0.0** - Transforming Network Security, One Scan at a Time 🛡️
+MIT, see [LICENSE](LICENSE).

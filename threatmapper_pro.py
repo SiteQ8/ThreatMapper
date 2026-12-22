@@ -1,38 +1,83 @@
 #!/usr/bin/env python3
 """
-ThreatMapper Pro - Intelligent Network Security Scanner
-Author: Ali AlEnezi
-Version: 1.0.0
-License: MIT
+ThreatMapper Pro 1.0.0, by Ali AlEnezi
 
-An nmap automation script that integrates threat intelligence,
-vulnerability correlation, and collaborative security workflows.
+Runs nmap on the networks it is given, puts the hosts in order of risk and
+writes a report that says where the points of each host came from.
+Use it only on networks you own or have written permission to test.
 """
 
 import subprocess
 import json
 import csv
+import html
 import xml.etree.ElementTree as ET
 import argparse
 import sys
-import os
-import time
-import re
 import requests
 import socket
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import hashlib
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+REPORT_STYLE = """
+:root {
+  --ground: #fcf7f5; --line: #e6d8d3; --track: #efe3de; --ink: #2b1219; --soft: #6b5157; --accent: #5f1d2d;
+  --critical: #a3123a; --high: #994500; --medium: #725500; --low: #34683f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+h1, h2, h3, p, ul { margin: 0; }
+h1 { font-size: 1.875rem; line-height: 1.25; }
+h2 { font-size: 1.25rem; line-height: 1.35; }
+h3 { font-size: 1.0625rem; line-height: 1.45; }
+.page { max-width: 1080px; margin: 0 auto; padding: 44px 24px 40px; }
+header { padding-bottom: 24px; border-bottom: 2px solid var(--accent); }
+header p { margin-top: 6px; color: var(--soft); }
+section { padding-top: 36px; }
+table { width: 100%; margin-top: 12px; border-collapse: collapse; }
+th, td { padding: 12px 20px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--soft); font-weight: 400; font-size: .875rem; }
+.critical { --c: var(--critical); } .high { --c: var(--high); } .medium { --c: var(--medium); } .low { --c: var(--low); }
+.level { color: var(--c); font-weight: 600; }
+.rank b { display: block; font-variant-numeric: tabular-nums; }
+.rank td:first-child { width: 14em; }
+.rank td:nth-child(2) { width: 17em; }
+.points { display: grid; grid-template-columns: minmax(0, 1fr) 2.2em; align-items: center; gap: 12px; }
+.points b { text-align: right; }
+.bar { height: 10px; border-radius: 2px; background: var(--track); }
+.bar i { display: block; height: 100%; border-radius: 2px; background: var(--c); }
+.host { padding-top: 28px; }
+.host h3 span { color: var(--soft); font-weight: 400; }
+.host table { table-layout: fixed; }
+.host th, .host td { padding-block: 8px; }
+.host th:first-child { width: 30%; }
+.host th:nth-child(2) { width: 35%; }
+.host td:first-child { font-weight: 600; }
+.host ul { margin-top: 12px; padding-left: 1.2em; }
+.soft { color: var(--soft); }
+footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--soft); font-size: .9375rem; }
+@media (max-width: 720px) {
+  .page { padding: 32px 18px; }
+  .rank thead { display: none; }
+  .rank tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rank td, .rank td:first-child, .rank td:nth-child(2) { display: block; width: auto; padding: 2px 0; border: 0; }
+}
+@media print { body { background: #fff; } tr, .host { break-inside: avoid; } }
+"""
+
+
+def esc(value) -> str:
+    """What a host answers is only ever printed as text"""
+    return html.escape(str("" if value is None else value), quote=True)
+
+
 class ThreatMapper:
-    """
-    nmap automation with threat intelligence integration
-    """
+    """nmap on a set of targets, points for each host, and the report"""
 
     def __init__(self, config_file: str = "threatmapper_config.json"):
         self.version = "1.0.0"
@@ -54,11 +99,6 @@ class ThreatMapper:
                 "comprehensive": "-sS -sV -sC -A -T4 -p-",
                 "stealth": "-sS -T1 -f",
                 "vulnerability": "-sV --script vuln"
-            },
-            "threat_intel_apis": {
-                "virustotal_api": "",
-                "shodan_api": "",
-                "abuse_ch": "https://urlhaus-api.abuse.ch/v1/"
             },
             "cve_database": "https://cve.circl.lu/api/cve/",
             "email_notifications": {
@@ -273,7 +313,7 @@ class ThreatMapper:
         return os_data
 
     def query_cve_database(self, service: str, version: str) -> List[Dict]:
-        """Query CVE database for known vulnerabilities"""
+        """Ask the CVE site about one service and its version"""
         if not service or not version:
             return []
 
@@ -287,7 +327,7 @@ class ThreatMapper:
                 cve_data = response.json()
                 return cve_data.get('results', [])
         except Exception as e:
-            print(f"[!] CVE database query failed: {e}")
+            print(f"[!] The CVE site did not answer: {e}")
 
         return []
 
@@ -311,7 +351,7 @@ class ThreatMapper:
         for port_data in host_data["ports"].values():
             if port_data["service"].lower() in high_risk_services:
                 base_score += 3.0
-                risk_factors.append(f"High-risk service: {port_data['service']}")
+                risk_factors.append(f"{port_data['service']} on port {port_data['port']}")
 
         # Check for vulnerabilities in script results
         vuln_scripts = ["vuln", "exploit", "dos"]
@@ -320,7 +360,10 @@ class ThreatMapper:
                 if any(vs in script_name.lower() for vs in vuln_scripts):
                     if "VULNERABLE" in script_output.upper():
                         base_score += 5.0
-                        risk_factors.append(f"Vulnerability detected: {script_name}")
+                        risk_factors.append(f"{script_name} on port {port_data['port']}")
+
+        # the report says where the points came from
+        host_data["risk_factors"] = risk_factors
 
         # Determine risk level
         thresholds = self.config["risk_thresholds"]
@@ -339,7 +382,6 @@ class ThreatMapper:
         """Generate scan report"""
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-        # Enhance scan data with threat intelligence
         enhanced_data = self.enhance_with_threat_intel(scan_data)
 
         if output_format == "json":
@@ -361,7 +403,7 @@ class ThreatMapper:
         return str(filepath)
 
     def enhance_with_threat_intel(self, scan_data: Dict) -> Dict:
-        """Enhance scan data with threat intelligence"""
+        """Add the points of each host and what the CVE site knows of its services"""
         enhanced_data = scan_data.copy()
         enhanced_data["threat_analysis"] = {}
 
@@ -414,116 +456,61 @@ class ThreatMapper:
                     })
 
     def generate_html_report(self, data: Dict, filepath: Path):
-        """Generate HTML report"""
-        html_template = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <title>ThreatMapper Pro Report</title>
-            <style>
-                body { font-family: Arial, sans-serif; margin: 20px; }
-                .header { background: #2c3e50; color: white; padding: 20px; }
-                .summary { background: #ecf0f1; padding: 15px; margin: 20px 0; }
-                .host { border: 1px solid #ddd; margin: 10px 0; padding: 15px; }
-                .critical { border-left: 5px solid #e74c3c; }
-                .high { border-left: 5px solid #f39c12; }
-                .medium { border-left: 5px solid #f1c40f; }
-                .low { border-left: 5px solid #27ae60; }
-                .port-table { width: 100%; border-collapse: collapse; }
-                .port-table th, .port-table td { 
-                    border: 1px solid #ddd; padding: 8px; text-align: left; 
-                }
-                .port-table th { background-color: #f2f2f2; }
-            </style>
-        </head>
-        <body>
-            <div class="header">
-                <h1>ThreatMapper Pro Security Report</h1>
-                <p>Generated: {timestamp}</p>
-            </div>
+        """The report as a page, with the hosts in order of risk"""
+        hosts = sorted(data["hosts"].items(), key=lambda h: h[1].get("risk_score", 0), reverse=True)
+        level = {ip: str(h.get("risk_level", "LOW")).lower() for ip, h in hosts}
+        most = max([h.get("risk_score", 0) for _, h in hosts] + [self.config["risk_thresholds"]["critical"]])
+        up = sum(1 for _, h in hosts if h.get("status") == "up")
+        urgent = sum(1 for ip in level if level[ip] in ("critical", "high"))
 
-            <div class="summary">
-                <h2>Executive Summary</h2>
-                <ul>
-                    <li>Total Hosts Scanned: {total_hosts}</li>
-                    <li>Hosts Online: {hosts_online}</li>
-                    <li>Critical Risk Hosts: {critical_hosts}</li>
-                    <li>High Risk Hosts: {high_hosts}</li>
-                    <li>Total Vulnerabilities: {total_vulns}</li>
-                </ul>
-            </div>
+        rows, details = "", ""
+        for ip, h in hosts:
+            points = h.get("risk_score", 0)
+            why = ", ".join(esc(f) for f in h.get("risk_factors", [])) or '<span class="soft">Nothing that gives points</span>'
+            rows += (f'<tr class="{level[ip]}"><td><b>{esc(ip)}</b>{esc(h.get("hostname", ""))}</td>'
+                     f'<td><div class="points"><span class="bar"><i style="width: {points / most * 100:.0f}%"></i></span><b>{points:g}</b></div></td>'
+                     f'<td class="level">{level[ip].capitalize()}</td><td>{why}</td></tr>')
 
-            {host_details}
-        </body>
-        </html>
-        """
+            ports = "".join(f'<tr><td>{esc(number)}/{esc(p.get("protocol", ""))}</td><td>{esc(p.get("service", ""))}</td><td>{esc(p.get("version", ""))}</td></tr>'
+                            for number, p in h.get("ports", {}).items() if p.get("state") == "open")
+            table = (f"<table><thead><tr><th>Port</th><th>Service</th><th>Version</th></tr></thead><tbody>{ports}</tbody></table>"
+                     if ports else '<p class="soft">No open port was found.</p>')
+            flaws = "".join(f'<li><b>{esc(v.get("cve_id", ""))}</b> on port {esc(v.get("port", ""))}, CVSS {esc(v.get("cvss_score", ""))}: '
+                            f'{esc(str(v.get("description", ""))[:160])}</li>' for v in h.get("vulnerabilities", [])[:10])
+            details += (f'<div class="host"><h3>{esc(ip)} <span>{esc(h.get("hostname", ""))}</span></h3>{table}'
+                        + (f"<ul>{flaws}</ul>" if flaws else "") + "</div>")
 
-        # Calculate summary statistics
-        total_hosts = len(data["hosts"])
-        hosts_online = len([h for h in data["hosts"].values() 
-                           if h["status"] == "up"])
-        critical_hosts = len([h for h in data["hosts"].values() 
-                             if h.get("risk_level") == "CRITICAL"])
-        high_hosts = len([h for h in data["hosts"].values() 
-                         if h.get("risk_level") == "HIGH"])
-        total_vulns = sum(len(h.get("vulnerabilities", [])) 
-                         for h in data["hosts"].values())
-
-        # Generate host details
-        host_details = ""
-        for ip, host_data in data["hosts"].items():
-            risk_level = host_data.get("risk_level", "LOW").lower()
-            host_details += f"""
-            <div class="host {risk_level}">
-                <h3>{ip} ({host_data.get('hostname', 'Unknown')})</h3>
-                <p><strong>Status:</strong> {host_data['status']}</p>
-                <p><strong>Risk Level:</strong> {host_data.get('risk_level', 'LOW')}</p>
-                <p><strong>Risk Score:</strong> {host_data.get('risk_score', 0)}</p>
-
-                <h4>Open Ports</h4>
-                <table class="port-table">
-                    <tr><th>Port</th><th>Service</th><th>Version</th><th>State</th></tr>
-            """
-
-            for port, port_data in host_data["ports"].items():
-                if port_data["state"] == "open":
-                    host_details += f"""
-                    <tr>
-                        <td>{port}</td>
-                        <td>{port_data.get('service', '')}</td>
-                        <td>{port_data.get('version', '')}</td>
-                        <td>{port_data['state']}</td>
-                    </tr>
-                    """
-
-            host_details += "</table>"
-
-            # Add vulnerabilities if any
-            vulns = host_data.get("vulnerabilities", [])
-            if vulns:
-                host_details += "<h4>Vulnerabilities</h4><ul>"
-                for vuln in vulns[:10]:  # Limit display
-                    host_details += f"""
-                    <li><strong>{vuln['cve_id']}</strong> 
-                        (CVSS: {vuln['cvss_score']}) - {vuln['description'][:100]}...</li>
-                    """
-                host_details += "</ul>"
-
-            host_details += "</div>"
-
-        # Write HTML file
-        html_content = html_template.format(
-            timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            total_hosts=total_hosts,
-            hosts_online=hosts_online,
-            critical_hosts=critical_hosts,
-            high_hosts=high_hosts,
-            total_vulns=total_vulns,
-            host_details=host_details
-        )
-
-        with open(filepath, 'w') as f:
-            f.write(html_content)
+        page = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network report</title>
+<style>{REPORT_STYLE}</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <h1>Network report</h1>
+  <p>{datetime.now().strftime("%d %B %Y, %H:%M").lstrip("0")}. Hosts found: {len(hosts)}, up: {up}, at high or critical risk: {urgent}.</p>
+</header>
+<main>
+<section>
+  <h2>Hosts in order of risk</h2>
+  <table class="rank"><thead><tr><th>Host</th><th>Points</th><th>Level</th><th>What gave the points</th></tr></thead><tbody>{rows}</tbody></table>
+</section>
+<section>
+  <h2>What is open on each</h2>
+  {details}
+</section>
+</main>
+<footer>ThreatMapper Pro, by Ali AlEnezi. Only for networks you own or have written permission to test.</footer>
+</div>
+</body>
+</html>
+"""
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(page)
 
     def send_notification(self, report_path: str, scan_summary: Dict):
         """Send email notification with scan results"""
@@ -536,21 +523,13 @@ class ThreatMapper:
             msg = MIMEMultipart()
             msg['From'] = smtp_config["sender_email"]
             msg['To'] = ", ".join(smtp_config["recipients"])
-            msg['Subject'] = "ThreatMapper Pro - Security Scan Completed"
+            msg['Subject'] = "ThreatMapper Pro: the scan is finished"
 
-            body = f"""
-            Security scan completed successfully.
-
-            Summary:
-            - Hosts scanned: {scan_summary.get('total_hosts', 0)}
-            - Critical risks: {scan_summary.get('critical_hosts', 0)}
-            - High risks: {scan_summary.get('high_hosts', 0)}
-            - Total vulnerabilities: {scan_summary.get('total_vulns', 0)}
-
-            Report generated: {report_path}
-
-            ThreatMapper Pro v{self.version}
-            """
+            body = (f"Hosts found: {scan_summary.get('total_hosts', 0)}\n"
+                    f"At critical risk: {scan_summary.get('critical_hosts', 0)}\n"
+                    f"At high risk: {scan_summary.get('high_hosts', 0)}\n"
+                    f"CVE numbers found: {scan_summary.get('total_vulns', 0)}\n\n"
+                    f"The report is in {report_path} on the machine that ran the scan.\n")
 
             msg.attach(MIMEText(body, 'plain'))
 
@@ -563,16 +542,17 @@ class ThreatMapper:
             server.send_message(msg)
             server.quit()
 
-            print("[+] Email notification sent successfully")
+            print("[+] The mail is sent")
 
         except Exception as e:
-            print(f"[!] Failed to send notification: {e}")
+            print(f"[!] The mail could not be sent: {e}")
 
     def run_scan(self, targets: List[str], scan_type: str = "quick",
                 output_format: str = "json", notify: bool = False) -> str:
         """Main scan execution method"""
-        print(f"[+] ThreatMapper Pro v{self.version}")
-        print(f"[+] Starting scan of {len(targets)} target(s)")
+        print(f"ThreatMapper Pro {self.version}")
+        print("Only for networks you own or have written permission to test.\n")
+        print(f"[+] Targets: {len(targets)}")
 
         all_results = {"hosts": {}, "scan_info": {}, "runtime": {}}
 
@@ -587,11 +567,11 @@ class ThreatMapper:
                 try:
                     result = future.result()
                     all_results["hosts"].update(result["hosts"])
-                    print(f"[+] Completed scan of {target}")
+                    print(f"[+] Finished {target}")
                 except Exception as e:
-                    print(f"[!] Scan failed for {target}: {e}")
+                    print(f"[!] {target} was not scanned: {e}")
 
-        print("[+] Generating threat intelligence report...")
+        print("[+] Giving the points and writing the report")
         report_path = self.generate_report(all_results, output_format)
 
         # Calculate summary for notifications
@@ -605,10 +585,8 @@ class ThreatMapper:
                               for h in all_results["hosts"].values())
         }
 
-        print(f"[+] Report generated: {report_path}")
-        print(f"[+] Scan completed. {scan_summary['total_hosts']} hosts analyzed.")
-        print(f"[+] Found {scan_summary['critical_hosts']} critical and "
-              f"{scan_summary['high_hosts']} high-risk hosts")
+        print(f"[+] Hosts found: {scan_summary['total_hosts']}, at critical risk: {scan_summary['critical_hosts']}, "
+              f"at high risk: {scan_summary['high_hosts']}")
 
         if notify:
             self.send_notification(report_path, scan_summary)
@@ -619,39 +597,41 @@ class ThreatMapper:
 def main():
     """Command line interface"""
     parser = argparse.ArgumentParser(
-        description="ThreatMapper Pro - Intelligent Network Security Scanner",
+        description="Runs nmap, puts the hosts in order of risk and writes a report. "
+                    "Use it only on networks you own or have written permission to test.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  %(prog)s -t 192.168.1.0/24 --scan-type quick
-  %(prog)s -t example.com --scan-type comprehensive --format html
-  %(prog)s -t 10.0.0.1 10.0.0.2 --notify
+  sudo %(prog)s -t 192.168.1.0/24 --format html
+  sudo %(prog)s -t 192.168.1.10 192.168.1.20 --scan-type comprehensive
   %(prog)s --list-profiles
         """
     )
 
-    parser.add_argument('-t', '--targets', nargs='+', required=True,
-                       help='Target IP addresses, hostnames, or CIDR ranges')
+    parser.add_argument('-t', '--targets', nargs='+',
+                       help='Addresses, host names or ranges such as 192.168.1.0/24')
     parser.add_argument('--scan-type', choices=['quick', 'comprehensive', 
                        'stealth', 'vulnerability'], default='quick',
-                       help='Scan profile type (default: quick)')
+                       help='The nmap options to use (default: quick)')
     parser.add_argument('--format', choices=['json', 'csv', 'html'], 
                        default='json', help='Report format (default: json)')
     parser.add_argument('--notify', action='store_true',
-                       help='Send email notification when scan completes')
+                       help='Send a mail when the scan is finished, with the settings of the configuration file')
     parser.add_argument('--config', default='threatmapper_config.json',
-                       help='Configuration file path')
+                       help='Configuration file, written with the defaults when it is not there')
     parser.add_argument('--list-profiles', action='store_true',
-                       help='List available scan profiles')
+                       help='Show the nmap options of each scan type')
     parser.add_argument('--version', action='version', version='%(prog)s 1.0.0')
 
     args = parser.parse_args()
+    if not args.targets and not args.list_profiles:
+        parser.error("give at least one target with -t")
 
     try:
         scanner = ThreatMapper(args.config)
 
         if args.list_profiles:
-            print("Available scan profiles:")
+            print("nmap options of each scan type:")
             for profile, command in scanner.config["scan_profiles"].items():
                 print(f"  {profile}: {command}")
             return
@@ -663,11 +643,10 @@ Examples:
             notify=args.notify
         )
 
-        print(f"\n[+] Scan completed successfully!")
-        print(f"[+] Report saved to: {report_path}")
+        print(f"[+] The report is in {report_path}")
 
     except KeyboardInterrupt:
-        print("\n[!] Scan interrupted by user")
+        print("\n[!] Stopped")
         sys.exit(1)
     except Exception as e:
         print(f"[!] Error: {e}")

@@ -1,43 +1,17 @@
 #!/bin/bash
-# ThreatMapper Pro Installation Script
+# Makes a virtual environment beside this file and checks that nmap is there.
+set -e
+cd "$(dirname "$0")"
 
-echo "🛡️  Installing ThreatMapper Pro..."
-
-# Check if Python3 is installed
-if ! command -v python3 &> /dev/null; then
-    echo "❌ Python3 is required but not installed"
+if ! command -v nmap > /dev/null; then
+    echo "nmap is not installed. On Debian and Ubuntu: sudo apt install nmap"
+    echo "On macOS: brew install nmap. For the rest: https://nmap.org/download.html"
     exit 1
 fi
 
-# Check if nmap is installed
-if ! command -v nmap &> /dev/null; then
-    echo "❌ Nmap is required but not installed"
-    echo "Please install nmap first:"
-    echo "  Ubuntu/Debian: sudo apt install nmap"
-    echo "  CentOS/RHEL: sudo yum install nmap"
-    echo "  macOS: brew install nmap"
-    exit 1
-fi
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 
-# Install Python dependencies
-echo "📦 Installing Python dependencies..."
-pip3 install -r requirements.txt
-
-# Make script executable
-chmod +x threatmapper_pro.py
-
-# Copy example configuration
-if [ ! -f "threatmapper_config.json" ]; then
-    echo "⚙️  Creating default configuration..."
-    cp threatmapper_config_example.json threatmapper_config.json
-fi
-
-# Create reports directory
-mkdir -p reports
-
-echo "✅ Installation completed successfully!"
-echo ""
-echo "🚀 Quick start:"
-echo "  ./threatmapper_pro.py -t 127.0.0.1"
-echo ""
-echo "📖 For more examples, see the README.md file"
+echo
+echo "Installed. To see a report without scanning anything:"
+echo "  .venv/bin/python demo.py"

@@ -1,31 +1,9 @@
 # Changelog
 
-All notable changes to ThreatMapper Pro will be documented in this file.
+## 1.0.0, 26 September 2025
 
-## [1.0.0] - 2025-09-26
-
-### Added
-- Initial release of ThreatMapper Pro
-- Intelligent nmap automation with threat intelligence integration
-- CVE database correlation and vulnerability scoring
-- Multi-format reporting (JSON, CSV, HTML)  
-- Email notification system
-- Multi-threaded scanning for performance
-- Risk-based prioritization algorithm
-- Professional executive reporting
-- Configurable scan profiles
-- Team collaboration features
-
-### Features
-- **Scanning**: Quick, comprehensive, stealth, and vulnerability scan profiles
-- **Intelligence**: Real-time CVE correlation and threat analysis
-- **Reporting**: Executive dashboards and technical vulnerability reports
-- **Automation**: Scheduled scanning and email notifications
-- **Integration**: REST API endpoints for SIEM integration
-- **Security**: Banking-grade security features and audit logging
-
-### Security
-- Input validation and sanitization
-- Secure configuration management
-- Encrypted credential storage
-- Comprehensive audit logging
+- Runs nmap on one or more targets at once, with four sets of options: quick, comprehensive, stealth and vulnerability.
+- Gives each host points for what is open on it and a level from low to critical.
+- Asks cve.circl.lu about the services that show a version.
+- Writes the report as JSON, CSV or an HTML page.
+- Sends a mail when the scan is finished, if it is set up.
