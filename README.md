@@ -98,7 +98,7 @@ The tests scan nothing. [SECURITY.md](SECURITY.md) says how to report a flaw in 
 
 ThreatMapper Pro is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The points are written in the tool as plain numbers. When a run on a real network leads to a change in them, the book’s example of setting priorities changes too. It adds:
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The points are written in the tool as plain numbers. When a run on a real network leads to a change in them, the book gets an example of setting priorities that is closer to practice. It adds:
 
 - An inventory of the hosts and services on the network, the step that comes before any risk assessment (chapter 5, Principles of Security Engineering and Risk)
 - Four scans for readers to run on their own network, to learn which of them their monitoring notices (chapter 8, Network and Cloud Security, Residency and Sovereignty)
@@ -118,7 +118,7 @@ Its information is used to update his textbook, [Cybersecurity in the Gulf](http
 
 تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
 
-نقاط الخطر مكتوبة في الأداة بأرقامها، وحين تتغير بعد تجربة على شبكة حقيقية يتغير معها مثال الأولويات في فصل الأنظمة.
+نقاط الخطر مكتوبة في الأداة بأرقامها، وحين تعدل بعد تجربة على شبكة حقيقية تعطي فصل الأنظمة مثالا أقرب إلى الواقع على ترتيب الأولويات.
 
 - جرد ما على الشبكة من أجهزة وخدمات، وهو الخطوة التي تسبق أي تقييم للمخاطر (الفصل 3، إدارة المخاطر)
 - أربعة أوامر فحص يجربها القارئ على شبكته، ليعرف أيها يرصده نظام المراقبة عنده (الفصل 7، أمن الشبكات)
