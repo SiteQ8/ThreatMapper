@@ -129,6 +129,6 @@ Its information is used to update his textbook, [Cybersecurity in the Gulf](http
 </div>
 <!-- /about -->
 
-## License
+## Licence
 
 MIT, see [LICENSE](LICENSE).
