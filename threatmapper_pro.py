@@ -29,8 +29,8 @@ from email.mime.multipart import MIMEMultipart
 
 REPORT_STYLE = """
 :root {
-  --ground: #fcf7f5; --line: #e6d8d3; --track: #efe3de; --ink: #2b1219; --soft: #6b5157; --accent: #5f1d2d;
-  --critical: #a3123a; --high: #994500; --medium: #725500; --low: #34683f;
+  --ground: #ffffff; --line: #d7dde3; --track: #e6ebef; --ink: #10161c; --soft: #47535f;
+  --critical: #a8241b; --high: #ab480a; --medium: #80580d; --low: #1b6847;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
@@ -39,7 +39,7 @@ h1 { font-size: 1.875rem; line-height: 1.25; }
 h2 { font-size: 1.25rem; line-height: 1.35; }
 h3 { font-size: 1.0625rem; line-height: 1.45; }
 .page { max-width: 1080px; margin: 0 auto; padding: 44px 24px 40px; }
-header { padding-bottom: 24px; border-bottom: 2px solid var(--accent); }
+header { padding-bottom: 24px; border-bottom: 2px solid var(--ink); }
 header p { margin-top: 6px; color: var(--soft); }
 section { padding-top: 36px; }
 table { width: 100%; margin-top: 12px; border-collapse: collapse; }
@@ -52,8 +52,8 @@ th { color: var(--soft); font-weight: 400; font-size: .875rem; }
 .rank td:nth-child(2) { width: 17em; }
 .points { display: grid; grid-template-columns: minmax(0, 1fr) 2.2em; align-items: center; gap: 12px; }
 .points b { text-align: right; }
-.bar { height: 10px; border-radius: 2px; background: var(--track); }
-.bar i { display: block; height: 100%; border-radius: 2px; background: var(--c); }
+.bar { height: 8px; background: var(--track); }
+.bar i { display: block; height: 100%; background: var(--c); }
 .host { padding-top: 28px; }
 .host h3 span { color: var(--soft); font-weight: 400; }
 .host table { table-layout: fixed; }

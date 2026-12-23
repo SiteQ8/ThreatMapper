@@ -1,19 +1,16 @@
-<!-- logo -->
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="about/logo-dark.svg">
-    <img src="about/logo.svg" height="84" alt="ThreatMapper Pro">
-  </picture>
-</p>
-<!-- /logo -->
+# <img src="about/mark.svg" width="36" height="36" alt="" align="center"> ThreatMapper Pro
 
-# ThreatMapper Pro
+<!-- film -->
+![Ten seconds of ThreatMapper: one command on an invented network of six machines, then the report with the machines in order of risk and what gave each its points](about/flow.gif)
+
+Which machine on the network to start with, and why.
+
+**[How it works](https://github.3li.info/threatmapper/)** | [بالعربية](#بالعربية)
+<!-- /film -->
 
 ThreatMapper Pro runs nmap on the networks you give it, puts the hosts in order of risk, and writes a report. Each host gets points for what is open on it, and the report says where its points came from.
 
-![A report of a made-up network, with the hosts in order of risk](media/report.png)
-
-The network in the picture is made up. `python demo.py` writes the same report without scanning anything.
+The network in the film is made up, and what nmap says about it was saved beforehand. `python demo.py` writes the same report without scanning anything.
 
 ## Before you run it
 
@@ -92,37 +89,31 @@ sudo --preserve-env=THREATMAPPER_MAIL_PASSWORD \
 The tests scan nothing. [SECURITY.md](SECURITY.md) says how to report a flaw in the tool, and [CHANGELOG.md](CHANGELOG.md) what each version holds.
 
 <!-- about -->
-## The author and the book
+## In my textbook
 
-<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
+<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="280" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-ThreatMapper Pro is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
+Chapter 20 of my textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/), is about turning findings into fixes, and the first thing to settle there is their order. This is a small example of one that anyone can add up. The four scans go with Chapter 8, for finding out which of them your own monitoring notices.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The points are written in the tool as plain numbers. When a run on a real network leads to a change in them, the book gets an example of setting priorities that is closer to practice. It adds:
-
-- An inventory of the hosts and services on the network, the step that comes before any risk assessment (chapter 5, Principles of Security Engineering and Risk)
-- Four scans for readers to run on their own network, to learn which of them their monitoring notices (chapter 8, Network and Cloud Security, Residency and Sovereignty)
-- Hosts ranked by points that anyone can add up, so the reader sees why one comes before another (chapter 20, Offensive Security and Assurance)
+ThreatMapper Pro is the work of [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait. [My other tools](https://github.3li.info/)
 
 <br clear="both">
 
 <div dir="rtl">
 
-## عن الأداة والكتاب
+## بالعربية
 
-<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
+<!-- film-ar -->
+أي جهاز في الشبكة تبدأ به، ولماذا.
 
-أداة بلغة بايثون تشغل nmap على شبكتك ثم ترتب أجهزتها بحسب خطرها، وتكتب أمام كل جهاز من أين جاءت نقاطه.
+**[شرحها](https://github.3li.info/threatmapper/ar/)**
+<!-- /film-ar -->
 
-الأداة من إعداد [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
+<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="280" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
-تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
+يقول فصل أمن الشبكات في كتابي [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/) إن كل بروتوكول قديم ما زال يعمل ثغرة، ويذكر telnet وftp بالاسم، وهذه الأداة تريك على أي أجهزتك بقيا، أما ترتيبها بنقاط يجمعها أي قارئ فمثال على ترتيب الأولويات في الفصل الثامن.
 
-نقاط الخطر مكتوبة في الأداة بأرقامها، وحين تعدل بعد تجربة على شبكة حقيقية تعطي فصل الأنظمة مثالا أقرب إلى الواقع على ترتيب الأولويات.
-
-- جرد ما على الشبكة من أجهزة وخدمات، وهو الخطوة التي تسبق أي تقييم للمخاطر (الفصل 3، إدارة المخاطر)
-- أربعة أوامر فحص يجربها القارئ على شبكته، ليعرف أيها يرصده نظام المراقبة عنده (الفصل 7، أمن الشبكات)
-- ترتيب الأجهزة بنقاط معلنة، فيرى القارئ لماذا سبق جهاز غيره (الفصل 8، أمن الأنظمة ونقاط النهاية)
+&rlm;ThreatMapper Pro من عمل [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات في الكويت، و[هذه بقية أدواتي](https://github.3li.info/ar/).
 
 <br clear="both">
 
