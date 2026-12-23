@@ -175,3 +175,34 @@ def test_the_profiles_can_be_listed_with_no_target(monkeypatch, tmp_path, capsys
     monkeypatch.setattr(sys, 'argv', ['threatmapper_pro.py', '--list-profiles'])
     threatmapper_pro.main()
     assert 'quick: -sS -T4 -F' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('scan_type, limited', [('quick', True), ('comprehensive', True), ('vulnerability', True), ('stealth', False)])
+def test_nmap_gives_up_on_a_slow_host_but_not_in_the_slow_scan(mapper, monkeypatch, scan_type, limited):
+    seen = []
+    monkeypatch.setattr(threatmapper_pro.subprocess, 'run',
+                        lambda command, **rest: seen.extend(command) or SimpleNamespace(returncode=0, stdout='<nmaprun/>', stderr=''))
+    mapper.run_nmap_scan('192.168.1.10', scan_type)
+    assert ('--host-timeout' in seen) == limited
+    assert not limited or seen[seen.index('--host-timeout') + 1] == '60m'
+
+
+def test_a_host_that_took_too_long_is_not_called_safe(mapper, tmp_path):
+    slow = '<host timedout="true"><status state="up"/><address addr="192.168.1.99" addrtype="ipv4"/></host>'
+    data = mapper.parse_nmap_xml(demo.NMAP_XML.replace('</nmaprun>', slow + '</nmaprun>'))
+    for h in data['hosts'].values():
+        h['risk_score'], h['risk_level'] = mapper.calculate_risk_score(h)
+    assert [ip for ip, h in data['hosts'].items() if h['unfinished']] == ['192.168.1.99']
+    mapper.generate_html_report(data, tmp_path / 'page.html')
+    page = (tmp_path / 'page.html').read_text(encoding='utf-8')
+    assert 'Took too long' in page and 'Not known' in page
+    mapper.generate_csv_report(data, tmp_path / 'ports.csv')
+    with open(tmp_path / 'ports.csv', encoding='utf-8') as f:
+        assert [r['state'] for r in csv.DictReader(f) if r['ip'] == '192.168.1.99'] == ['unfinished']
+
+
+def test_the_old_slow_scan_is_replaced(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    old = tmp_path / 'old.json'
+    old.write_text(json.dumps({'scan_profiles': {'quick': '-sS -T4 -F', 'stealth': '-sS -T1 -f'}}), encoding='utf-8')
+    assert threatmapper_pro.ThreatMapper(str(old)).config['scan_profiles']['stealth'] == '-sS -T1 -f -F'

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ThreatMapper Pro 1.0.1, by Ali AlEnezi
+ThreatMapper Pro 1.0.2, by Ali AlEnezi
 
 Runs nmap on the networks it is given, puts the hosts in order of risk and
 writes a report that says where the points of each host came from.
@@ -45,7 +45,7 @@ section { padding-top: 36px; }
 table { width: 100%; margin-top: 12px; border-collapse: collapse; }
 th, td { padding: 12px 20px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--soft); font-weight: 400; font-size: .875rem; }
-.critical { --c: var(--critical); } .high { --c: var(--high); } .medium { --c: var(--medium); } .low { --c: var(--low); }
+.critical { --c: var(--critical); } .high { --c: var(--high); } .medium { --c: var(--medium); } .low, .not-known { --c: var(--low); }
 .level { color: var(--c); font-weight: 600; }
 .rank b { display: block; font-variant-numeric: tabular-nums; }
 .rank td:first-child { width: 14em; }
@@ -77,6 +77,11 @@ footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line);
 # the CVE site, and the address of its former software that older configuration files still hold
 CVE_SITE = "https://vulnerability.circl.lu/api/vulnerability/search/"
 OLD_CVE_SITE = "https://cve.circl.lu/api/cve/"
+
+# -T1 waits 15 seconds between two probes: about half an hour for the 100 most common ports of a
+# host, and more than four hours for the 1000 ports that the older configuration files ask for
+STEALTH = "-sS -T1 -f -F"
+OLD_STEALTH = "-sS -T1 -f"
 
 # the environment variable the password of the mail account may be in, so that no file holds it
 MAIL_PASSWORD = "THREATMAPPER_MAIL_PASSWORD"
@@ -158,7 +163,7 @@ class ThreatMapper:
     """nmap on a set of targets, points for each host, and the report"""
 
     def __init__(self, config_file: str = "threatmapper_config.json"):
-        self.version = "1.0.1"
+        self.version = "1.0.2"
         self.config_file = config_file
         self.config = self.load_config()
         self.scan_results = {}
@@ -173,10 +178,11 @@ class ThreatMapper:
         default_config = {
             "nmap_path": "/usr/bin/nmap",
             "max_threads": 10,
+            "host_timeout": "60m",
             "scan_profiles": {
                 "quick": "-sS -T4 -F",
                 "comprehensive": "-sS -sV -sC -A -T4 -p-",
-                "stealth": "-sS -T1 -f",
+                "stealth": STEALTH,
                 "vulnerability": "-sV --script vuln"
             },
             "cve_database": CVE_SITE,
@@ -205,6 +211,8 @@ class ThreatMapper:
                     config[key] = value
             if config["cve_database"] == OLD_CVE_SITE:
                 config["cve_database"] = CVE_SITE
+            if config["scan_profiles"].get("stealth") == OLD_STEALTH:
+                config["scan_profiles"]["stealth"] = STEALTH
         except FileNotFoundError:
             config = default_config
             self.save_config(config)
@@ -244,21 +252,24 @@ class ThreatMapper:
         else:
             nmap_cmd.extend(self.config["scan_profiles"]["quick"].split())
 
+        # nmap gives up on a host that takes too long and goes on with the others.
+        # The stealth scan is slow on purpose, so it may take the time it needs.
+        limit = self.config["host_timeout"]
+        if limit and scan_type != "stealth" and "--host-timeout" not in nmap_cmd:
+            nmap_cmd.extend(["--host-timeout", str(limit)])
+
         # Add output format and target
         nmap_cmd.extend(["-oX", "-", target])
 
         print(f"[+] Running scan: {' '.join(nmap_cmd)}")
 
         try:
-            result = subprocess.run(nmap_cmd, capture_output=True, 
-                                  text=True, timeout=3600)
+            result = subprocess.run(nmap_cmd, capture_output=True, text=True)
             if result.returncode != 0:
                 raise RuntimeError(f"Nmap scan failed: {result.stderr}")
 
             return self.parse_nmap_xml(result.stdout)
 
-        except subprocess.TimeoutExpired:
-            raise RuntimeError("Nmap scan timed out")
         except FileNotFoundError:
             raise RuntimeError(f"Nmap not found at {self.config['nmap_path']}")
 
@@ -297,6 +308,7 @@ class ThreatMapper:
             "ip": "",
             "hostname": "",
             "status": "",
+            "unfinished": host_element.get('timedout') == 'true',
             "ports": {},
             "os": {},
             "scripts": {}
@@ -548,6 +560,8 @@ class ThreatMapper:
             writer.writeheader()
 
             for ip, host_data in data["hosts"].items():
+                if host_data.get("unfinished"):
+                    writer.writerow({'ip': ip, 'hostname': host_data.get("hostname", ""), 'state': 'unfinished'})
                 for port, port_data in host_data["ports"].items():
                     vuln_count = len(host_data.get("vulnerabilities", []))
                     writer.writerow({
@@ -564,7 +578,7 @@ class ThreatMapper:
     def generate_html_report(self, data: Dict, filepath: Path):
         """The report as a page, with the hosts in order of risk"""
         hosts = sorted(data["hosts"].items(), key=lambda h: h[1].get("risk_score", 0), reverse=True)
-        level = {ip: str(h.get("risk_level", "LOW")).lower() for ip, h in hosts}
+        level = {ip: "not known" if h.get("unfinished") else str(h.get("risk_level", "LOW")).lower() for ip, h in hosts}
         most = max([h.get("risk_score", 0) for _, h in hosts] + [self.config["risk_thresholds"]["critical"]])
         up = sum(1 for _, h in hosts if h.get("status") == "up")
         urgent = sum(1 for ip in level if level[ip] in ("critical", "high"))
@@ -572,15 +586,17 @@ class ThreatMapper:
         rows, details = "", ""
         for ip, h in hosts:
             points = h.get("risk_score", 0)
-            why = ", ".join(esc(f) for f in h.get("risk_factors", [])) or '<span class="soft">Nothing that gives points</span>'
-            rows += (f'<tr class="{level[ip]}"><td><b>{esc(ip)}</b>{esc(h.get("hostname", ""))}</td>'
+            nothing = "Took too long, so its ports are not known" if h.get("unfinished") else "Nothing that gives points"
+            why = ", ".join(esc(f) for f in h.get("risk_factors", [])) or f'<span class="soft">{nothing}</span>'
+            rows += (f'<tr class="{level[ip].replace(" ", "-")}"><td><b>{esc(ip)}</b>{esc(h.get("hostname", ""))}</td>'
                      f'<td><div class="points"><span class="bar"><i style="width: {points / most * 100:.0f}%"></i></span><b>{points:g}</b></div></td>'
                      f'<td class="level">{level[ip].capitalize()}</td><td>{why}</td></tr>')
 
             ports = "".join(f'<tr><td>{esc(number)}/{esc(p.get("protocol", ""))}</td><td>{esc(p.get("service", ""))}</td><td>{esc(p.get("version", ""))}</td></tr>'
                             for number, p in h.get("ports", {}).items() if p.get("state") == "open")
             table = (f"<table><thead><tr><th>Port</th><th>Service</th><th>Version</th></tr></thead><tbody>{ports}</tbody></table>"
-                     if ports else '<p class="soft">No open port was found.</p>')
+                     if ports else '<p class="soft">nmap gave up on this host before the end.</p>' if h.get("unfinished")
+                     else '<p class="soft">No open port was found.</p>')
             flaws = "".join(f'<li><b>{esc(v.get("cve_id", ""))}</b> on port {esc(v.get("port", ""))}, '
                             f'{"no CVSS score" if v.get("cvss_score") is None else "CVSS " + esc(v["cvss_score"])}: '
                             f'{esc(str(v.get("description", ""))[:160])}</li>' for v in h.get("vulnerabilities", [])[:10])
@@ -675,6 +691,9 @@ class ThreatMapper:
                     result = future.result()
                     all_results["hosts"].update(result["hosts"])
                     print(f"[+] Finished {target}")
+                    late = [ip for ip, h in result["hosts"].items() if h["unfinished"]]
+                    if late:
+                        print(f"[!] Not finished in {self.config['host_timeout']}: {', '.join(late)}")
                 except Exception as e:
                     print(f"[!] {target} was not scanned: {e}")
 
@@ -728,7 +747,7 @@ Examples:
                        help='Configuration file, written with the defaults when it is not there')
     parser.add_argument('--list-profiles', action='store_true',
                        help='Show the nmap options of each scan type')
-    parser.add_argument('--version', action='version', version='%(prog)s 1.0.1')
+    parser.add_argument('--version', action='version', version='%(prog)s 1.0.2')
 
     args = parser.parse_args()
     if not args.targets and not args.list_profiles:

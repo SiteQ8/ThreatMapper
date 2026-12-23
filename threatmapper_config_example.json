@@ -1,10 +1,11 @@
 {
   "nmap_path": "/usr/bin/nmap",
   "max_threads": 10,
+  "host_timeout": "60m",
   "scan_profiles": {
     "quick": "-sS -T4 -F",
     "comprehensive": "-sS -sV -sC -A -T4 -p-",
-    "stealth": "-sS -T1 -f",
+    "stealth": "-sS -T1 -f -F",
     "vulnerability": "-sV --script vuln"
   },
   "cve_database": "https://vulnerability.circl.lu/api/vulnerability/search/",

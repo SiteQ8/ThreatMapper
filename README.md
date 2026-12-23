@@ -47,7 +47,7 @@ Put your own network in place of `192.168.1.0/24`. nmap needs root for the scans
 |---|---|---|
 | `quick` | `-sS -T4 -F` | A first look at the 100 most common ports |
 | `comprehensive` | `-sS -sV -sC -A -T4 -p-` | Every port, with versions, the default scripts and the operating system |
-| `stealth` | `-sS -T1 -f` | A very slow scan with split packets, to see whether your own monitoring notices it |
+| `stealth` | `-sS -T1 -f -F` | The same 100 ports with split packets and 15 seconds between two of them, to see whether your own monitoring notices. It takes about half an hour for each host |
 | `vulnerability` | `-sV --script vuln` | Versions, and the scripts of nmap that look for known flaws |
 
 You can change the options of each in the configuration file.
@@ -65,7 +65,7 @@ A host is at medium risk from 4 points, high from 7 and critical from 9. The lev
 
 ## Settings
 
-The first run writes `threatmapper_config.json` with the defaults, and [threatmapper_config_example.json](threatmapper_config_example.json) shows all of it: where nmap is, how many targets are scanned at once, the options of each scan type, the levels, and the mail server. The file is plain text, so leave `sender_password` empty and give the password of the mail account in the environment:
+The first run writes `threatmapper_config.json` with the defaults, and [threatmapper_config_example.json](threatmapper_config_example.json) shows all of it: where nmap is, how many targets are scanned at once, how long one host may take, the options of each scan type, the levels, and the mail server. The file is plain text, so leave `sender_password` empty and give the password of the mail account in the environment:
 
 ```bash
 read -rs THREATMAPPER_MAIL_PASSWORD && export THREATMAPPER_MAIL_PASSWORD
@@ -77,7 +77,7 @@ sudo --preserve-env=THREATMAPPER_MAIL_PASSWORD \
 
 - The report shows the CVE records whose range of versions holds the one nmap read, at most five for a port. A record without a range is left out, and so is one that knows the product by another name, so an empty list proves nothing.
 - A distribution can fix a flaw and keep the version number. Check the package on the host before you act on a CVE number.
-- The scan of one target stops after an hour, and nothing of it is kept.
+- nmap gives up on a host that takes more than an hour, and the report says so. The others stay in it. `host_timeout` in the configuration file sets another limit, and the `stealth` scan has none.
 
 ## Work on it
 
